@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const NexaApp());
@@ -79,6 +82,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   final List<String> _notificationItems = [];
   int _unreadNotifications = 0;
   bool _preferencesLoaded = false;
+  String _historySearch = '';
 
   void _addNotification(String message) {
     if (!_notifications) return;
@@ -270,7 +274,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     try {
       final decoded = jsonDecode(raw) as List<dynamic>;
       final loaded = decoded.map((item) => _ChatConversation.fromMap(item as Map<String, dynamic>)).toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        ..sort((a, b) { if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1; return b.updatedAt.compareTo(a.updatedAt); });
       if (mounted) setState(() => _conversations..clear()..addAll(loaded));
     } catch (_) {
       // Ignore corrupted history and keep the interface available.
@@ -329,15 +333,23 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     final first = firstMessage.text.isNotEmpty
         ? firstMessage.text
         : (firstMessage.attachments.isNotEmpty ? firstMessage.attachments.first.name : 'Fichier joint');
-    final title = first.length > 48 ? '${first.substring(0, 48)}…' : first;
-    final conversation = _ChatConversation(id: id, title: title, updatedAt: DateTime.now(), messages: List<_ChatMessage>.from(_messages));
+    final generatedTitle = first.length > 48 ? '${first.substring(0, 48)}…' : first;
     final index = _conversations.indexWhere((item) => item.id == id);
+    final previous = index >= 0 ? _conversations[index] : null;
+    final conversation = _ChatConversation(
+      id: id,
+      title: previous?.title ?? generatedTitle,
+      updatedAt: DateTime.now(),
+      messages: List<_ChatMessage>.from(_messages),
+      isPinned: previous?.isPinned ?? false,
+      category: previous?.category ?? 'Général',
+    );
     if (index >= 0) {
       _conversations[index] = conversation;
     } else {
       _conversations.insert(0, conversation);
     }
-    _conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    _conversations.sort((a, b) { if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1; return b.updatedAt.compareTo(a.updatedAt); });
     await _persistConversations();
     if (mounted) setState(() {});
   }
@@ -368,6 +380,132 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     setState(() => _conversations.removeWhere((item) => item.id == conversation.id));
     if (_currentConversationId == conversation.id) _newConversation();
     await _persistConversations();
+  }
+
+
+  Future<void> _renameConversation(_ChatConversation conversation) async {
+    final controller = TextEditingController(text: conversation.title);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _surface,
+        title: const Text('Renommer la conversation'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(hintText: 'Nom de la conversation'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Enregistrer')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty) return;
+    final index = _conversations.indexWhere((item) => item.id == conversation.id);
+    if (index < 0) return;
+    setState(() => _conversations[index] = _conversations[index].copyWith(title: name));
+    await _persistConversations();
+  }
+
+  Future<void> _changeConversationCategory(_ChatConversation conversation) async {
+    const categories = ['Général', 'Travail', 'Personnel', 'Projets', 'Idées'];
+    final category = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        backgroundColor: _surface,
+        title: const Text('Classer la conversation'),
+        children: categories.map((item) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, item),
+          child: Row(children: [
+            Icon(item == conversation.category ? Icons.radio_button_checked : Icons.radio_button_off, color: _accent, size: 18),
+            const SizedBox(width: 10),
+            Text(item),
+          ]),
+        )).toList(),
+      ),
+    );
+    if (category == null) return;
+    final index = _conversations.indexWhere((item) => item.id == conversation.id);
+    if (index < 0) return;
+    setState(() {
+      _conversations[index] = _conversations[index].copyWith(category: category);
+      _conversations.sort((a, b) { if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1; return b.updatedAt.compareTo(a.updatedAt); });
+    });
+    await _persistConversations();
+  }
+
+  Future<void> _toggleConversationPinned(_ChatConversation conversation) async {
+    final index = _conversations.indexWhere((item) => item.id == conversation.id);
+    if (index < 0) return;
+    setState(() {
+      _conversations[index] = _conversations[index].copyWith(isPinned: !conversation.isPinned);
+      _conversations.sort((a, b) { if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1; return b.updatedAt.compareTo(a.updatedAt); });
+    });
+    await _persistConversations();
+  }
+
+  Future<void> _exportConversation(_ChatConversation conversation, {required bool asPdf}) async {
+    try {
+      final buffer = StringBuffer()
+        ..writeln(conversation.title)
+        ..writeln('Catégorie : ${conversation.category}')
+        ..writeln('Date : ${_formatConversationDate(conversation.updatedAt)}')
+        ..writeln('=' * 58)
+        ..writeln();
+      for (final message in conversation.messages) {
+        buffer.writeln(message.isUser ? 'VOUS' : 'NEXA');
+        if (message.text.isNotEmpty) buffer.writeln(message.text);
+        for (final attachment in message.attachments) {
+          buffer.writeln('Fichier joint : ${attachment.name} (${_formatFileSize(attachment.size)})');
+        }
+        buffer.writeln();
+      }
+      final fileName = conversation.title
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+          .replaceAll(RegExp(r'\\s+'), '_');
+      Uint8List bytes;
+      String extension;
+      if (asPdf) {
+        final document = pw.Document();
+        document.addPage(pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(42),
+          build: (context) => [
+            pw.Text(conversation.title, style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 8),
+            pw.Text('Catégorie : ${conversation.category} • ${_formatConversationDate(conversation.updatedAt)}'),
+            pw.Divider(),
+            ...conversation.messages.expand((message) => [
+              pw.SizedBox(height: 12),
+              pw.Text(message.isUser ? 'VOUS' : 'NEXA', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+              if (message.text.isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: pw.Text(message.text, style: const pw.TextStyle(fontSize: 10))),
+              ...message.attachments.map((attachment) => pw.Text('Fichier joint : ${attachment.name} (${_formatFileSize(attachment.size)})', style: const pw.TextStyle(fontSize: 9))),
+            ]),
+          ],
+        ));
+        bytes = await document.save();
+        extension = 'pdf';
+      } else {
+        bytes = Uint8List.fromList(utf8.encode(buffer.toString()));
+        extension = 'txt';
+      }
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Exporter la conversation',
+        fileName: '$fileName.$extension',
+        type: FileType.custom,
+        allowedExtensions: [extension],
+        bytes: bytes,
+      );
+      if (!mounted || savedPath == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Conversation exportée : $savedPath')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Échec de l’export : $error')));
+    }
   }
 
   void _send([String? suggestion]) {
@@ -828,50 +966,129 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     );
   }
 
+
+  Widget _historyPage() {
+    final query = _historySearch.trim().toLowerCase();
+    final filtered = _conversations.where((conversation) {
+      if (query.isEmpty) return true;
+      return conversation.title.toLowerCase().contains(query) ||
+          conversation.category.toLowerCase().contains(query) ||
+          conversation.messages.any((message) => message.text.toLowerCase().contains(query));
+    }).toList();
+    final pinned = filtered.where((item) => item.isPinned).toList();
+    final others = filtered.where((item) => !item.isPinned).toList();
+    return Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 900),
+      child: Padding(padding: const EdgeInsets.all(24), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Historique des conversations', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+            SizedBox(height: 7),
+            Text('Recherche, classement et export de tes discussions.', style: TextStyle(color: _muted, fontSize: 12)),
+          ])),
+          FilledButton.icon(onPressed: _newConversation, icon: const Icon(Icons.add, size: 17), label: const Text('Nouvelle')),
+        ]),
+        const SizedBox(height: 18),
+        TextField(
+          onChanged: (value) => setState(() => _historySearch = value),
+          decoration: InputDecoration(
+            hintText: 'Rechercher un titre, un message ou une catégorie...',
+            prefixIcon: const Icon(Icons.search, size: 19),
+            suffixIcon: _historySearch.isEmpty ? null : IconButton(icon: const Icon(Icons.close, size: 17), onPressed: () => setState(() => _historySearch = '')),
+            filled: true, fillColor: _surface,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _line)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _line)),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Expanded(child: filtered.isEmpty
+          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(query.isEmpty ? Icons.forum_outlined : Icons.search_off_rounded, size: 42, color: _accent),
+              const SizedBox(height: 12),
+              Text(query.isEmpty ? 'Aucune conversation enregistrée' : 'Aucun résultat', style: const TextStyle(color: _muted)),
+              const SizedBox(height: 5),
+              Text(query.isEmpty ? 'Tes prochaines discussions apparaîtront ici.' : 'Essaie avec un autre mot-clé.', style: const TextStyle(color: _muted, fontSize: 11)),
+            ]))
+          : ListView(
+              children: [
+                if (pinned.isNotEmpty) ...[
+                  _historySectionLabel('ÉPINGLÉES', Icons.push_pin_outlined),
+                  ...pinned.map(_conversationTile),
+                ],
+                if (others.isNotEmpty) ...[
+                  _historySectionLabel(pinned.isEmpty ? 'CONVERSATIONS' : 'AUTRES CONVERSATIONS', Icons.forum_outlined),
+                  ...others.map(_conversationTile),
+                ],
+              ],
+            ),
+        ),
+        OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
+      ])),
+    ));
+  }
+
+  Widget _historySectionLabel(String label, IconData icon) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 12, 2, 9),
+    child: Row(children: [
+      Icon(icon, size: 14, color: _accent),
+      const SizedBox(width: 8),
+      Text(label, style: const TextStyle(fontSize: 9, letterSpacing: 1.4, fontWeight: FontWeight.w800, color: _muted)),
+    ]),
+  );
+
+  Widget _conversationTile(_ChatConversation conversation) {
+    final active = conversation.id == _currentConversationId;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      decoration: BoxDecoration(
+        color: active ? const Color(0xFF1B2740) : _surface,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: active ? _accent.withOpacity(.55) : _line),
+      ),
+      child: ListTile(
+        onTap: () => _openConversation(conversation),
+        leading: Icon(conversation.isPinned ? Icons.push_pin_rounded : Icons.forum_outlined, color: _accent, size: 20),
+        title: Text(conversation.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Wrap(spacing: 7, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('${conversation.messages.length} messages', style: const TextStyle(fontSize: 10, color: _muted)),
+            const Text('•', style: TextStyle(fontSize: 10, color: _muted)),
+            Text(_formatConversationDate(conversation.updatedAt), style: const TextStyle(fontSize: 10, color: _muted)),
+            Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: _accent.withOpacity(.10), borderRadius: BorderRadius.circular(20)), child: Text(conversation.category, style: TextStyle(fontSize: 9, color: _accent))),
+          ]),
+        ),
+        trailing: PopupMenuButton<String>(
+          tooltip: 'Actions de la conversation',
+          icon: const Icon(Icons.more_horiz, color: _muted),
+          onSelected: (action) {
+            switch (action) {
+              case 'rename': _renameConversation(conversation); break;
+              case 'pin': _toggleConversationPinned(conversation); break;
+              case 'category': _changeConversationCategory(conversation); break;
+              case 'txt': _exportConversation(conversation, asPdf: false); break;
+              case 'pdf': _exportConversation(conversation, asPdf: true); break;
+              case 'delete': _deleteConversation(conversation); break;
+            }
+          },
+          itemBuilder: (context) => [
+            const PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Renommer'))),
+            PopupMenuItem(value: 'pin', child: ListTile(dense: true, leading: Icon(conversation.isPinned ? Icons.push_pin : Icons.push_pin_outlined), title: Text(conversation.isPinned ? 'Désépingler' : 'Épingler'))),
+            const PopupMenuItem(value: 'category', child: ListTile(dense: true, leading: Icon(Icons.folder_outlined), title: Text('Changer la catégorie'))),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'txt', child: ListTile(dense: true, leading: Icon(Icons.description_outlined), title: Text('Exporter en TXT'))),
+            const PopupMenuItem(value: 'pdf', child: ListTile(dense: true, leading: Icon(Icons.picture_as_pdf_outlined), title: Text('Exporter en PDF'))),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'delete', child: ListTile(dense: true, leading: Icon(Icons.delete_outline, color: Color(0xFFFF8B96)), title: Text('Supprimer'))),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _secondaryPage() {
     if (_page == 1) {
-      return Center(child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
-        child: Padding(padding: const EdgeInsets.all(24), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Historique des conversations', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-              SizedBox(height: 7),
-              Text('Tes discussions sont sauvegardées sur cet appareil.', style: TextStyle(color: _muted, fontSize: 12)),
-            ])),
-            FilledButton.icon(onPressed: _newConversation, icon: const Icon(Icons.add, size: 17), label: const Text('Nouvelle')),
-          ]),
-          const SizedBox(height: 20),
-          Expanded(child: _conversations.isEmpty
-            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.forum_outlined, size: 42, color: _accent),
-                const SizedBox(height: 12),
-                const Text('Aucune conversation enregistrée', style: TextStyle(color: _muted)),
-                const SizedBox(height: 5),
-                const Text('Tes prochaines discussions apparaîtront ici.', style: TextStyle(color: _muted, fontSize: 11)),
-              ]))
-            : ListView.separated(
-              itemCount: _conversations.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 9),
-              itemBuilder: (context, index) {
-                final conversation = _conversations[index];
-                final active = conversation.id == _currentConversationId;
-                return Container(
-                  decoration: BoxDecoration(color: active ? const Color(0xFF1B2740) : _surface, borderRadius: BorderRadius.circular(13), border: Border.all(color: active ? _accent.withOpacity(.55) : _line)),
-                  child: ListTile(
-                    onTap: () => _openConversation(conversation),
-                    leading: Icon(Icons.forum_outlined, color: _accent),
-                    title: Text(conversation.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                    subtitle: Text('${conversation.messages.length} messages • ${_formatConversationDate(conversation.updatedAt)}', style: const TextStyle(fontSize: 10, color: _muted)),
-                    trailing: IconButton(tooltip: 'Supprimer', icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFFF8B96)), onPressed: () => _deleteConversation(conversation)),
-                  ),
-                );
-              },
-            ),
-          ),
-          OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
-        ])),
-      ));
+      return _historyPage();
     }
     if (_page == 2) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1132,18 +1349,33 @@ class _ChatConversation {
     required this.title,
     required this.updatedAt,
     required this.messages,
+    this.isPinned = false,
+    this.category = 'Général',
   });
 
   final String id;
   final String title;
   final DateTime updatedAt;
   final List<_ChatMessage> messages;
+  final bool isPinned;
+  final String category;
+
+  _ChatConversation copyWith({String? title, bool? isPinned, String? category}) => _ChatConversation(
+    id: id,
+    title: title ?? this.title,
+    updatedAt: updatedAt,
+    messages: messages,
+    isPinned: isPinned ?? this.isPinned,
+    category: category ?? this.category,
+  );
 
   Map<String, dynamic> toMap() => {
     'id': id,
     'title': title,
     'updatedAt': updatedAt.toIso8601String(),
     'messages': messages.map((message) => message.toMap()).toList(),
+    'isPinned': isPinned,
+    'category': category,
   };
 
   factory _ChatConversation.fromMap(Map<String, dynamic> map) => _ChatConversation(
@@ -1153,6 +1385,8 @@ class _ChatConversation {
     messages: (map['messages'] as List<dynamic>? ?? const [])
         .map((item) => _ChatMessage.fromMap(item as Map<String, dynamic>))
         .toList(),
+    isPinned: map['isPinned'] as bool? ?? false,
+    category: map['category'] as String? ?? 'Général',
   );
 }
 
