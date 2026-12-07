@@ -311,7 +311,10 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     if (_messages.isEmpty) return;
     final id = _currentConversationId ?? DateTime.now().microsecondsSinceEpoch.toString();
     _currentConversationId = id;
-    final first = _messages.firstWhere((message) => message.isUser, orElse: () => _messages.first).text;
+    final firstMessage = _messages.firstWhere((message) => message.isUser, orElse: () => _messages.first);
+    final first = firstMessage.text.isNotEmpty
+        ? firstMessage.text
+        : (firstMessage.attachments.isNotEmpty ? firstMessage.attachments.first.name : 'Fichier joint');
     final title = first.length > 48 ? '${first.substring(0, 48)}…' : first;
     final conversation = _ChatConversation(id: id, title: title, updatedAt: DateTime.now(), messages: List<_ChatMessage>.from(_messages));
     final index = _conversations.indexWhere((item) => item.id == id);
@@ -328,6 +331,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   void _newConversation() {
     setState(() {
       _messages.clear();
+      _pendingAttachments.clear();
       _currentConversationId = null;
       _thinking = false;
       _page = 0;
@@ -339,6 +343,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     setState(() {
       _currentConversationId = conversation.id;
       _messages..clear()..addAll(conversation.messages);
+      _pendingAttachments.clear();
       _thinking = false;
       _page = 0;
     });
