@@ -699,6 +699,28 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           SwitchListTile(value: _showTimestamps, onChanged: (v) { setState(() => _showTimestamps = v); _savePreference('showTimestamps', v); }, secondary: Icon(Icons.schedule, color: _accent), title: const Text('Afficher les heures', style: TextStyle(fontSize: 12))),
         ])),
         const SizedBox(height: 20),
+        const Text('ICÔNE DE L’APPLICATION', style: TextStyle(fontSize: 9, color: _muted, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Container(decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: ListTile(
+          leading: SizedBox(width: 42, height: 42, child: SvgPicture.asset(_appIconAsset(_appIconChoice))),
+          title: const Text('Style du logo NEXA', style: TextStyle(fontSize: 12)),
+          subtitle: const Text('Choisis le symbole affiché dans l’application', style: TextStyle(fontSize: 10, color: _muted)),
+          trailing: DropdownButton<String>(
+            value: _appIconChoice, underline: const SizedBox(),
+            items: const [
+              DropdownMenuItem(value: 'Orbitale', child: Text('Orbitale')),
+              DropdownMenuItem(value: 'Nexus', child: Text('Nexus N')),
+              DropdownMenuItem(value: 'Étoile', child: Text('Étoile')),
+              DropdownMenuItem(value: 'Éclair', child: Text('Éclair')),
+            ],
+            onChanged: (value) {
+              final choice = value ?? 'Orbitale';
+              setState(() => _appIconChoice = choice);
+              _savePreference('appIconChoice', choice);
+            },
+          ),
+        )),
+        const SizedBox(height: 20),
         const Text('NOTIFICATIONS', style: TextStyle(fontSize: 9, color: _muted, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         Container(decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: Column(children: [
@@ -765,9 +787,10 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
 }
 
 class _BrandMark extends StatelessWidget {
-  const _BrandMark({required this.size, required this.animation});
+  const _BrandMark({required this.size, required this.animation, required this.asset});
   final double size;
   final Animation<double> animation;
+  final String asset;
 
   @override
   Widget build(BuildContext context) {
@@ -781,7 +804,7 @@ class _BrandMark extends StatelessWidget {
           gradient: LinearGradient(colors: [Color.lerp(const Color(0xFFB5BCFF), _accent, animation.value)!, const Color(0xFF4F5DCB)]),
           boxShadow: [BoxShadow(color: _accent.withOpacity(.15 + animation.value * .18), blurRadius: 15)],
         ),
-        child: Icon(Icons.all_inclusive_rounded, color: Colors.white, size: size * .65),
+        child: Padding(padding: EdgeInsets.all(size * .12), child: SvgPicture.asset(asset, fit: BoxFit.contain)),
       ),
     );
   }
