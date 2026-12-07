@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 void main() => runApp(const NexaApp());
 
 const _bg = Color(0xFF080B13);
-const _sidebar = Color(0xFF0C111C);
+const _sidebarBg = Color(0xFF0C111C);
 const _surface = Color(0xFF111827);
 const _surface2 = Color(0xFF172033);
 const _line = Color(0xFF263249);
@@ -130,7 +130,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       width: 250,
       padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
       decoration: const BoxDecoration(
-        color: _sidebar,
+        color: _sidebarBg,
         border: Border(right: BorderSide(color: _line, width: .6)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
