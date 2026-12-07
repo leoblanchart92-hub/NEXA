@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() => runApp(const NexaApp());
 
@@ -52,12 +55,20 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   bool _notifications = true;
   bool _soundEffects = false;
   String _accentChoice = 'Violet';
+  bool _checkingUpdates = false;
+  bool _downloadingUpdate = false;
+  bool _updateAvailable = false;
+  String _currentVersion = '0.1.0';
+  String _latestVersion = '';
+  String? _updateError;
+  String? _installerUrl;
 
   @override
   void initState() {
     super.initState();
     _pulse = AnimationController(vsync: this, duration: const Duration(seconds: 3))
       ..repeat(reverse: true);
+    _loadVersionAndCheckUpdates();
   }
 
   @override
@@ -66,6 +77,107 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     _scrollController.dispose();
     _pulse.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadVersionAndCheckUpdates() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() => _currentVersion = '${info.version}+${info.buildNumber}');
+      await _checkForUpdates(silent: true);
+    } catch (_) {
+      // Keep update controls available if version metadata cannot be read.
+    }
+  }
+
+  Future<void> _checkForUpdates({bool silent = false}) async {
+    if (_checkingUpdates || !Platform.isWindows) return;
+    setState(() {
+      _checkingUpdates = true;
+      _updateError = null;
+    });
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final request = await client.getUrl(Uri.parse(
+          'https://api.github.com/repos/leoblanchart92-hub/NEXA/releases/latest',
+        ));
+        request.headers.set(HttpHeaders.userAgentHeader, 'NEXA-Desktop-Updater');
+        request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException('GitHub a répondu avec le code ${response.statusCode}.');
+        }
+        final data = jsonDecode(await response.transform(utf8.decoder).join()) as Map<String, dynamic>;
+        final tag = data['tag_name'] as String? ?? '';
+        final match = RegExp(r'build-(\d+)').firstMatch(tag);
+        if (match == null) throw const FormatException('Version de release non reconnue.');
+        final latestBuild = int.parse(match.group(1)!);
+        final currentBuild = int.tryParse(info.buildNumber) ?? 0;
+        final assets = data['assets'] as List<dynamic>? ?? const [];
+        String? setupUrl;
+        for (final item in assets) {
+          final asset = item as Map<String, dynamic>;
+          if (asset['name'] == 'NEXA-Setup.exe') {
+            setupUrl = asset['browser_download_url'] as String?;
+            break;
+          }
+        }
+        if (latestBuild > currentBuild && setupUrl == null) {
+          throw const FormatException('Le Setup de cette version est absent de la Release.');
+        }
+        if (!mounted) return;
+        setState(() {
+          _updateAvailable = latestBuild > currentBuild;
+          _latestVersion = tag.replaceFirst(RegExp(r'^v'), '');
+          _installerUrl = setupUrl;
+        });
+      } finally {
+        client.close(force: true);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _updateError = error.toString());
+    } finally {
+      if (mounted) setState(() => _checkingUpdates = false);
+    }
+  }
+
+  Future<void> _downloadAndInstallUpdate() async {
+    final url = _installerUrl;
+    if (url == null || _downloadingUpdate) return;
+    setState(() {
+      _downloadingUpdate = true;
+      _updateError = null;
+    });
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+      late final List<int> bytes;
+      try {
+        final request = await client.getUrl(Uri.parse(url));
+        request.headers.set(HttpHeaders.userAgentHeader, 'NEXA-Desktop-Updater');
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException('Téléchargement impossible (code ${response.statusCode}).');
+        }
+        bytes = await response.fold<List<int>>(<int>[], (buffer, chunk) => buffer..addAll(chunk));
+      } finally {
+        client.close(force: true);
+      }
+      final installer = File('${Directory.systemTemp.path}\\\\NEXA-Setup-update.exe');
+      await installer.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Téléchargement terminé. L’installateur va démarrer.')),
+      );
+      await Process.start(installer.path, [], mode: ProcessStartMode.detached);
+      exit(0);
+    } catch (error) {
+      if (mounted) setState(() => _updateError = error.toString());
+    } finally {
+      if (mounted) setState(() => _downloadingUpdate = false);
+    }
   }
 
   void _send([String? suggestion]) {
@@ -453,9 +565,55 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           SwitchListTile(value: _soundEffects, onChanged: (v) => setState(() => _soundEffects = v), secondary: const Icon(Icons.volume_up_outlined, color: _accent), title: const Text('Sons de l’interface', style: TextStyle(fontSize: 12))),
         ])),
         const SizedBox(height: 20),
-        Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: const Row(children: [
-          Icon(Icons.info_outline, color: _accent), SizedBox(width: 12),
-          Expanded(child: Text('NEXA Desktop • Version interface 0.1.0\nLes préférences sont conservées pendant cette session.', style: TextStyle(fontSize: 11, color: _muted, height: 1.6))),
+        const Text('MISES À JOUR', style: TextStyle(fontSize: 9, color: _muted, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.system_update_alt, color: _accent),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('Mise à jour de NEXA', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+              if (_checkingUpdates) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+            ]),
+            const SizedBox(height: 9),
+            Text('Version installée : ${_currentVersion}', style: const TextStyle(fontSize: 10, color: _muted)),
+            if (_updateAvailable) ...[
+              const SizedBox(height: 6),
+              Text('Nouvelle version disponible : ${_latestVersion}', style: const TextStyle(fontSize: 11, color: _green, fontWeight: FontWeight.w600)),
+            ] else if (!_checkingUpdates && _updateError == null) ...[
+              const SizedBox(height: 6),
+              const Text('NEXA est à jour.', style: TextStyle(fontSize: 11, color: _green)),
+            ],
+            if (_updateError != null) ...[
+              const SizedBox(height: 7),
+              Text('Erreur : ${_updateError}', style: const TextStyle(fontSize: 10, color: Color(0xFFFF9B9B))),
+            ],
+            const SizedBox(height: 12),
+            Wrap(spacing: 9, runSpacing: 8, children: [
+              OutlinedButton.icon(
+                onPressed: _checkingUpdates || _downloadingUpdate ? null : () => _checkForUpdates(),
+                icon: const Icon(Icons.refresh, size: 15),
+                label: const Text('Rechercher'),
+              ),
+              if (_updateAvailable)
+                FilledButton.icon(
+                  onPressed: _downloadingUpdate ? null : _downloadAndInstallUpdate,
+                  icon: _downloadingUpdate
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.download, size: 15),
+                  label: Text(_downloadingUpdate ? 'Téléchargement...' : 'Installer la mise à jour'),
+                ),
+            ]),
+            const SizedBox(height: 5),
+            const Text('Les mises à jour sont téléchargées depuis les Releases officielles de NEXA.', style: TextStyle(fontSize: 9, color: _muted)),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: Row(children: [
+          const Icon(Icons.info_outline, color: _accent), const SizedBox(width: 12),
+          Expanded(child: Text('NEXA Desktop • Version ${_currentVersion}\nLes préférences sont conservées pendant cette session.', style: const TextStyle(fontSize: 11, color: _muted, height: 1.6))),
         ])),
         const SizedBox(height: 16),
         OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
