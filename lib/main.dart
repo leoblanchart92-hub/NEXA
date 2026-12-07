@@ -1017,7 +1017,32 @@ class _MessageBubble extends StatelessWidget {
                 border: Border.all(color: user ? const Color(0xFF3B4D7B) : _line),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SelectableText(message.text, style: const TextStyle(fontSize: 13, height: 1.55, color: Color(0xFFE0E5F0))),
+                if (message.text.isNotEmpty)
+                  SelectableText(message.text, style: const TextStyle(fontSize: 13, height: 1.55, color: Color(0xFFE0E5F0))),
+                if (message.attachments.isNotEmpty) ...[
+                  if (message.text.isNotEmpty) const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: message.attachments.map((attachment) => Container(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: user ? const Color(0xFF1D2B4C) : _surface2,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: _line),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(_fileIcon(attachment.name), size: 19, color: _accent),
+                        const SizedBox(width: 8),
+                        Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          Text(attachment.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+                          Text(_formatFileSize(attachment.size), style: const TextStyle(fontSize: 9, color: _muted)),
+                        ])),
+                      ]),
+                    )).toList(),
+                  ),
+                ],
                 const SizedBox(height: 5),
                 Align(alignment: Alignment.centerRight, child: InkWell(
                   borderRadius: BorderRadius.circular(6),
