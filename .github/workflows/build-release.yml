@@ -25,7 +25,7 @@ jobs:
             "exists=true" >> $env:GITHUB_OUTPUT
           } else {
             "exists=false" >> $env:GITHUB_OUTPUT
-            Write-Host "No pubspec.yaml yet. Build will be skipped until the Flutter app is added."
+            Write-Host "No Flutter project found. Build skipped."
           }
 
       - name: Set up Flutter
@@ -47,6 +47,19 @@ jobs:
             flutter create --platforms=windows --project-name nexa .
           }
 
+      - name: Generate NEXA application icon
+        if: steps.project.outputs.exists == 'true'
+        shell: pwsh
+        run: |
+          choco install imagemagick --yes --no-progress
+          $magick = "C:\Program Files\ImageMagick-7.1.1-Q16-HDRI\magick.exe"
+          if (!(Test-Path $magick)) {
+            $magick = (Get-Command magick -ErrorAction Stop).Source
+          }
+          & $magick assets/nexa_icon.svg -background none -resize 256x256 windows/runner/resources/app_icon.png
+          & $magick windows/runner/resources/app_icon.png -define icon:auto-resize=256,128,64,48,32,16 windows/runner/resources/app_icon.ico
+          if (!(Test-Path "windows/runner/resources/app_icon.ico")) { throw "NEXA app icon was not generated." }
+
       - name: Install dependencies
         if: steps.project.outputs.exists == 'true'
         run: flutter pub get
@@ -55,11 +68,25 @@ jobs:
         if: steps.project.outputs.exists == 'true'
         run: flutter build windows --release
 
-      - name: Package application
+      - name: Package portable application
         if: steps.project.outputs.exists == 'true'
         shell: pwsh
         run: |
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "NEXA-Windows.zip" -Force
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "NEXA-Windows-Portable.zip" -Force
+
+      - name: Install Inno Setup
+        if: steps.project.outputs.exists == 'true'
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows installer
+        if: steps.project.outputs.exists == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found at $iscc" }
+          & $iscc "installer/nexa.iss"
+          if (!(Test-Path "dist/NEXA-Setup.exe")) { throw "NEXA-Setup.exe was not created." }
 
       - name: Publish GitHub release
         if: steps.project.outputs.exists == 'true'
@@ -68,4 +95,6 @@ jobs:
           tag_name: v0.1.0-build-${{ github.run_number }}
           name: NEXA build ${{ github.run_number }}
           generate_release_notes: true
-          files: NEXA-Windows.zip
+          files: |
+            NEXA-Windows-Portable.zip
+            dist/NEXA-Setup.exe
