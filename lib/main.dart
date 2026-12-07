@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -56,6 +57,9 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   bool _notifications = true;
   bool _soundEffects = false;
   String _accentChoice = 'Violet';
+  String _appIconChoice = 'Orbitale';
+  final List<_ChatConversation> _conversations = [];
+  String? _currentConversationId;
   final List<String> _notificationItems = [];
   int _unreadNotifications = 0;
   bool _preferencesLoaded = false;
@@ -75,10 +79,18 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       _compactMode = prefs.getBool('compactMode') ?? false;
       _showTimestamps = prefs.getBool('showTimestamps') ?? true;
       _accentChoice = prefs.getString('accentChoice') ?? 'Violet';
+      _appIconChoice = prefs.getString('appIconChoice') ?? 'Orbitale';
       _accent = _accentFor(_accentChoice);
       _preferencesLoaded = true;
     });
   }
+
+  String _appIconAsset(String choice) => switch (choice) {
+    'Nexus' => 'assets/icons/nexa_nexus.svg',
+    'Étoile' => 'assets/icons/nexa_star.svg',
+    'Éclair' => 'assets/icons/nexa_bolt.svg',
+    _ => 'assets/icons/nexa_orbit.svg',
+  };
 
   Color _accentFor(String choice) => switch (choice) {
     'Bleu' => const Color(0xFF48A9FF),
@@ -122,6 +134,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     _pulse = AnimationController(vsync: this, duration: const Duration(seconds: 3))
       ..repeat(reverse: true);
     _loadPreferences();
+    _loadConversations();
     _loadVersionAndCheckUpdates();
   }
 
@@ -234,6 +247,69 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     }
   }
 
+  Future<void> _loadConversations() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('chatConversations');
+    if (raw == null || raw.isEmpty || !mounted) return;
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final loaded = decoded.map((item) => _ChatConversation.fromMap(item as Map<String, dynamic>)).toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      if (mounted) setState(() => _conversations..clear()..addAll(loaded));
+    } catch (_) {
+      // Ignore corrupted history and keep the interface available.
+    }
+  }
+
+  Future<void> _persistConversations() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('chatConversations', jsonEncode(_conversations.map((item) => item.toMap()).toList()));
+  }
+
+  Future<void> _saveCurrentConversation() async {
+    if (_messages.isEmpty) return;
+    final id = _currentConversationId ?? DateTime.now().microsecondsSinceEpoch.toString();
+    _currentConversationId = id;
+    final first = _messages.firstWhere((message) => message.isUser, orElse: () => _messages.first).text;
+    final title = first.length > 48 ? '${first.substring(0, 48)}…' : first;
+    final conversation = _ChatConversation(id: id, title: title, updatedAt: DateTime.now(), messages: List<_ChatMessage>.from(_messages));
+    final index = _conversations.indexWhere((item) => item.id == id);
+    if (index >= 0) {
+      _conversations[index] = conversation;
+    } else {
+      _conversations.insert(0, conversation);
+    }
+    _conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    await _persistConversations();
+    if (mounted) setState(() {});
+  }
+
+  void _newConversation() {
+    setState(() {
+      _messages.clear();
+      _currentConversationId = null;
+      _thinking = false;
+      _page = 0;
+    });
+    _controller.clear();
+  }
+
+  void _openConversation(_ChatConversation conversation) {
+    setState(() {
+      _currentConversationId = conversation.id;
+      _messages..clear()..addAll(conversation.messages);
+      _thinking = false;
+      _page = 0;
+    });
+    _scrollToBottom();
+  }
+
+  Future<void> _deleteConversation(_ChatConversation conversation) async {
+    setState(() => _conversations.removeWhere((item) => item.id == conversation.id));
+    if (_currentConversationId == conversation.id) _newConversation();
+    await _persistConversations();
+  }
+
   void _send([String? suggestion]) {
     final text = (suggestion ?? _controller.text).trim();
     if (text.isEmpty || _thinking) return;
@@ -243,6 +319,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       _thinking = true;
       _page = 0;
     });
+    _saveCurrentConversation();
     Timer(const Duration(milliseconds: 850), () {
       if (!mounted) return;
       setState(() {
@@ -252,6 +329,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           isUser: false,
         ));
       });
+      _saveCurrentConversation();
       _scrollToBottom();
     });
     _scrollToBottom();
@@ -301,7 +379,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          _BrandMark(size: 39, animation: _pulse),
+          _BrandMark(size: 39, animation: _pulse, asset: _appIconAsset(_appIconChoice)),
           const SizedBox(width: 11),
           const Text('NEXA', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 3)),
           const Spacer(),
@@ -386,7 +464,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _line, width: .6))),
       child: Row(children: [
         if (compact) ...[
-          _BrandMark(size: 32, animation: _pulse),
+          _BrandMark(size: 32, animation: _pulse, asset: _appIconAsset(_appIconChoice)),
           const SizedBox(width: 9),
           const Text('NEXA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2)),
           const SizedBox(width: 18),
@@ -443,7 +521,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
                     ),
                     child: child,
                   ),
-                  child: const Icon(Icons.all_inclusive_rounded, size: 48, color: Color(0xFFB7BEFF)),
+                  child: SvgPicture.asset(_appIconAsset(_appIconChoice), fit: BoxFit.contain),
                 ),
                 const SizedBox(height: 30),
                 const Text('L’intelligence, à votre façon.', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7)),
