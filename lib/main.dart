@@ -12,7 +12,7 @@ const _sidebarBg = Color(0xFF0C111C);
 const _surface = Color(0xFF111827);
 const _surface2 = Color(0xFF172033);
 const _line = Color(0xFF263249);
-const _accent = Color(0xFF8794FF);
+Color _accent = const Color(0xFF8794FF);
 const _muted = Color(0xFF8C98AD);
 const _green = Color(0xFF5AD6A0);
 
@@ -28,7 +28,7 @@ class NexaApp extends StatelessWidget {
         brightness: Brightness.dark,
         scaffoldBackgroundColor: _bg,
         fontFamily: 'Segoe UI',
-        colorScheme: const ColorScheme.dark(primary: _accent, surface: _surface),
+        colorScheme: ColorScheme.dark(primary: _accent, surface: _surface),
         useMaterial3: true,
       ),
       home: const NexaShell(),
@@ -55,6 +55,55 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   bool _notifications = true;
   bool _soundEffects = false;
   String _accentChoice = 'Violet';
+  final List<String> _notificationItems = [];
+  int _unreadNotifications = 0;
+  bool _preferencesLoaded = false;
+
+  void _addNotification(String message) {
+    if (!_notifications) return;
+    setState(() { _notificationItems.insert(0, message); _unreadNotifications++; });
+    if (_soundEffects) SystemSound.play(SystemSoundType.alert);
+  }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _notifications = prefs.getBool('notifications') ?? true;
+      _soundEffects = prefs.getBool('soundEffects') ?? false;
+      _compactMode = prefs.getBool('compactMode') ?? false;
+      _showTimestamps = prefs.getBool('showTimestamps') ?? true;
+      _accentChoice = prefs.getString('accentChoice') ?? 'Violet';
+      _accent = _accentFor(_accentChoice);
+      _preferencesLoaded = true;
+    });
+  }
+
+  Color _accentFor(String choice) => switch (choice) {
+    'Bleu' => const Color(0xFF48A9FF),
+    'Vert' => const Color(0xFF45D6A0),
+    'Rose' => const Color(0xFFFF72B6),
+    'Orange' => const Color(0xFFFFA34D),
+    _ => const Color(0xFF8794FF),
+  };
+
+  Future<void> _savePreference(String key, Object value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (value is bool) await prefs.setBool(key, value);
+    if (value is String) await prefs.setString(key, value);
+  }
+
+  void _showNotifications() {
+    setState(() => _unreadNotifications = 0);
+    showDialog<void>(context: context, builder: (context) => AlertDialog(
+      backgroundColor: _surface,
+      title: const Text('Notifications'),
+      content: SizedBox(width: 380, child: _notificationItems.isEmpty
+        ? const Text('Aucune notification pour le moment.', style: TextStyle(color: _muted))
+        : ListView(shrinkWrap: true, children: _notificationItems.take(20).map((item) => ListTile(leading: Icon(Icons.notifications_active_outlined, color: _accent), title: Text(item, style: const TextStyle(fontSize: 12))).toList())),
+      actions: [TextButton(onPressed: () { setState(() => _notificationItems.clear()); Navigator.pop(context); }, child: const Text('Effacer')), TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer'))],
+    ));
+  }
   bool _checkingUpdates = false;
   bool _downloadingUpdate = false;
   bool _updateAvailable = false;
@@ -68,6 +117,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     super.initState();
     _pulse = AnimationController(vsync: this, duration: const Duration(seconds: 3))
       ..repeat(reverse: true);
+    _loadPreferences();
     _loadVersionAndCheckUpdates();
   }
 
@@ -349,7 +399,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           ]),
         ),
         const SizedBox(width: 12),
-        IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_notifications ? 'Aucune notification pour le moment.' : 'Les notifications sont désactivées.'))), tooltip: 'Notifications', icon: const Icon(Icons.notifications_none, color: _muted, size: 20)),
+        Stack(clipBehavior: Clip.none, children: [IconButton(onPressed: _showNotifications, tooltip: 'Notifications', icon: const Icon(Icons.notifications_none, color: _muted, size: 20)), if (_unreadNotifications > 0) Positioned(right: 5, top: 4, child: Container(padding: const EdgeInsets.all(3), decoration: const BoxDecoration(color: Color(0xFFFF6B78), shape: BoxShape.circle), child: Text('$_unreadNotifications', style: const TextStyle(fontSize: 8, color: Colors.white))))]),
       ]),
     );
   }
@@ -522,7 +572,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     }
     if (_page == 2) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 76, height: 76, decoration: BoxDecoration(color: _surface2, borderRadius: BorderRadius.circular(24), border: Border.all(color: _line)), child: const Icon(Icons.folder_open_rounded, size: 32, color: _accent)),
+        Container(width: 76, height: 76, decoration: BoxDecoration(color: _surface2, borderRadius: BorderRadius.circular(24), border: Border.all(color: _line)), child: Icon(Icons.folder_open_rounded, size: 32, color: _accent)),
         const SizedBox(height: 22),
         const Text('Votre bibliothèque', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
         const SizedBox(height: 9),
@@ -542,27 +592,27 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
         const SizedBox(height: 8),
         Container(decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: Column(children: [
           ListTile(
-            leading: const Icon(Icons.palette_outlined, color: _accent),
+            leading: Icon(Icons.palette_outlined, color: _accent),
             title: const Text('Couleur d’accentuation', style: TextStyle(fontSize: 12)),
-            subtitle: const Text('Préférence visuelle (aperçu)', style: TextStyle(fontSize: 10, color: _muted)),
+            subtitle: const Text('Appliquée immédiatement à toute l’interface', style: TextStyle(fontSize: 10, color: _muted)),
             trailing: DropdownButton<String>(
               value: _accentChoice, underline: const SizedBox(),
-              items: const [DropdownMenuItem(value: 'Violet', child: Text('Violet')), DropdownMenuItem(value: 'Bleu', child: Text('Bleu')), DropdownMenuItem(value: 'Vert', child: Text('Vert'))],
-              onChanged: (value) => setState(() => _accentChoice = value ?? 'Violet'),
+              items: const [DropdownMenuItem(value: 'Violet', child: Text('Violet')), DropdownMenuItem(value: 'Bleu', child: Text('Bleu')), DropdownMenuItem(value: 'Vert', child: Text('Vert')), DropdownMenuItem(value: 'Rose', child: Text('Rose')), DropdownMenuItem(value: 'Orange', child: Text('Orange'))],
+              onChanged: (value) { final choice = value ?? 'Violet'; setState(() { _accentChoice = choice; _accent = _accentFor(choice); }); _savePreference('accentChoice', choice); },
             ),
           ),
           const Divider(height: 1, color: _line),
-          SwitchListTile(value: _compactMode, onChanged: (v) => setState(() => _compactMode = v), secondary: const Icon(Icons.view_compact_outlined, color: _accent), title: const Text('Mode compact', style: TextStyle(fontSize: 12)), subtitle: const Text('Réduire les espacements', style: TextStyle(fontSize: 10, color: _muted))),
+          SwitchListTile(value: _compactMode, onChanged: (v) { setState(() => _compactMode = v); _savePreference('compactMode', v); }, secondary: Icon(Icons.view_compact_outlined, color: _accent), title: const Text('Mode compact', style: TextStyle(fontSize: 12)), subtitle: const Text('Réduire les espacements', style: TextStyle(fontSize: 10, color: _muted))),
           const Divider(height: 1, color: _line),
-          SwitchListTile(value: _showTimestamps, onChanged: (v) => setState(() => _showTimestamps = v), secondary: const Icon(Icons.schedule, color: _accent), title: const Text('Afficher les heures', style: TextStyle(fontSize: 12))),
+          SwitchListTile(value: _showTimestamps, onChanged: (v) { setState(() => _showTimestamps = v); _savePreference('showTimestamps', v); }, secondary: Icon(Icons.schedule, color: _accent), title: const Text('Afficher les heures', style: TextStyle(fontSize: 12))),
         ])),
         const SizedBox(height: 20),
         const Text('NOTIFICATIONS', style: TextStyle(fontSize: 9, color: _muted, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         Container(decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: Column(children: [
-          SwitchListTile(value: _notifications, onChanged: (v) => setState(() => _notifications = v), secondary: const Icon(Icons.notifications_none, color: _accent), title: const Text('Notifications', style: TextStyle(fontSize: 12))),
+          SwitchListTile(value: _notifications, onChanged: (v) { setState(() => _notifications = v); _savePreference('notifications', v); }, secondary: Icon(Icons.notifications_none, color: _accent), title: const Text('Notifications', style: TextStyle(fontSize: 12))),
           const Divider(height: 1, color: _line),
-          SwitchListTile(value: _soundEffects, onChanged: (v) => setState(() => _soundEffects = v), secondary: const Icon(Icons.volume_up_outlined, color: _accent), title: const Text('Sons de l’interface', style: TextStyle(fontSize: 12))),
+          SwitchListTile(value: _soundEffects, onChanged: (v) { setState(() => _soundEffects = v); _savePreference('soundEffects', v); }, secondary: Icon(Icons.volume_up_outlined, color: _accent), title: const Text('Sons de l’interface', style: TextStyle(fontSize: 12))),
         ])),
         const SizedBox(height: 20),
         const Text('MISES À JOUR', style: TextStyle(fontSize: 9, color: _muted, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
@@ -572,7 +622,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Icon(Icons.system_update_alt, color: _accent),
+              Icon(Icons.system_update_alt, color: _accent),
               const SizedBox(width: 10),
               const Expanded(child: Text('Mise à jour de NEXA', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
               if (_checkingUpdates) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -612,8 +662,8 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
         ),
         const SizedBox(height: 12),
         Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: Row(children: [
-          const Icon(Icons.info_outline, color: _accent), const SizedBox(width: 12),
-          Expanded(child: Text('NEXA Desktop • Version ${_currentVersion}\nLes préférences sont conservées pendant cette session.', style: const TextStyle(fontSize: 11, color: _muted, height: 1.6))),
+          Icon(Icons.info_outline, color: _accent), const SizedBox(width: 12),
+          Expanded(child: Text('NEXA Desktop • Version ${_currentVersion}\nLes préférences sont enregistrées sur cet appareil.', style: const TextStyle(fontSize: 11, color: _muted, height: 1.6))),
         ])),
         const SizedBox(height: 16),
         OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
@@ -713,7 +763,7 @@ class _MessageBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!user) ...[
-            Container(width: 31, height: 31, decoration: BoxDecoration(color: const Color(0xFF29365E), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.all_inclusive, size: 18, color: _accent)),
+            Container(width: 31, height: 31, decoration: BoxDecoration(color: const Color(0xFF29365E), borderRadius: BorderRadius.circular(10)), child: Icon(Icons.all_inclusive, size: 18, color: _accent)),
             const SizedBox(width: 11),
           ],
           Flexible(
