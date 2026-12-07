@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -49,6 +50,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
+  final List<_ChatAttachment> _pendingAttachments = [];
   late final AnimationController _pulse;
   int _page = 0;
   bool _thinking = false;
@@ -261,6 +263,45 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     }
   }
 
+
+  Future<void> _pickFiles() async {
+    if (_thinking) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: true,
+        withData: false,
+      );
+      if (result == null || !mounted) return;
+      final additions = result.files
+          .where((file) => file.path != null && file.path!.isNotEmpty)
+          .map((file) => _ChatAttachment(name: file.name, path: file.path!, size: file.size))
+          .toList();
+      if (additions.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible de récupérer le chemin de ce fichier.')),
+        );
+        return;
+      }
+      setState(() {
+        for (final attachment in additions) {
+          if (!_pendingAttachments.any((item) => item.path == attachment.path)) {
+            _pendingAttachments.add(attachment);
+          }
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Impossible d’ajouter les fichiers : $error')),
+      );
+    }
+  }
+
+  void _removePendingAttachment(_ChatAttachment attachment) {
+    setState(() => _pendingAttachments.removeWhere((item) => item.path == attachment.path));
+  }
+
   Future<void> _persistConversations() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('chatConversations', jsonEncode(_conversations.map((item) => item.toMap()).toList()));
@@ -312,9 +353,11 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
 
   void _send([String? suggestion]) {
     final text = (suggestion ?? _controller.text).trim();
-    if (text.isEmpty || _thinking) return;
+    if ((text.isEmpty && _pendingAttachments.isEmpty) || _thinking) return;
+    final attachments = List<_ChatAttachment>.from(_pendingAttachments);
     setState(() {
-      _messages.add(_ChatMessage(text: text, isUser: true));
+      _messages.add(_ChatMessage(text: text, isUser: true, attachments: attachments));
+      _pendingAttachments.clear();
       _controller.clear();
       _thinking = true;
       _page = 0;
@@ -325,7 +368,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       setState(() {
         _thinking = false;
         _messages.add(const _ChatMessage(
-          text: 'Mon interface est prête ! La connexion au moteur d’intelligence artificielle sera ajoutée dans une prochaine étape. Pour le moment, cette conversation sert à tester l’interface.',
+          text: 'Mon interface est prête ! Les fichiers sont bien associés à ce message sur cet appareil. La lecture et l’analyse de leurs contenus seront disponibles lorsque le moteur d’intelligence artificielle sera connecté.',
           isUser: false,
         ));
       });
