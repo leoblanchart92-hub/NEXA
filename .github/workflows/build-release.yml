@@ -21,7 +21,7 @@ jobs:
         id: project
         shell: pwsh
         run: |
-          if (Test-Path "pubspec.yaml") {
+          if ((Test-Path "pubspec.yaml") -and (Test-Path "lib/main.dart")) {
             "exists=true" >> $env:GITHUB_OUTPUT
           } else {
             "exists=false" >> $env:GITHUB_OUTPUT
