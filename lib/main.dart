@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const NexaApp());
 
@@ -100,7 +101,10 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       title: const Text('Notifications'),
       content: SizedBox(width: 380, child: _notificationItems.isEmpty
         ? const Text('Aucune notification pour le moment.', style: TextStyle(color: _muted))
-        : ListView(shrinkWrap: true, children: _notificationItems.take(20).map((item) => ListTile(leading: Icon(Icons.notifications_active_outlined, color: _accent), title: Text(item, style: const TextStyle(fontSize: 12))).toList())),
+        : ListView(shrinkWrap: true, children: _notificationItems.take(20).map((item) => ListTile(
+            leading: Icon(Icons.notifications_active_outlined, color: _accent),
+            title: Text(item, style: const TextStyle(fontSize: 12)),
+          )).toList())),
       actions: [TextButton(onPressed: () { setState(() => _notificationItems.clear()); Navigator.pop(context); }, child: const Text('Effacer')), TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer'))],
     ));
   }
@@ -321,7 +325,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
             borderRadius: BorderRadius.circular(15),
             border: Border.all(color: const Color(0xFF303D62)),
           ),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Icon(Icons.auto_awesome, color: _accent, size: 16),
               SizedBox(width: 8),
@@ -825,7 +829,7 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator> with SingleTicke
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 20),
     child: Row(children: [
-      Container(width: 31, height: 31, decoration: BoxDecoration(color: const Color(0xFF29365E), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.all_inclusive, size: 18, color: _accent)),
+      Container(width: 31, height: 31, decoration: BoxDecoration(color: const Color(0xFF29365E), borderRadius: BorderRadius.circular(10)), child: Icon(Icons.all_inclusive, size: 18, color: _accent)),
       const SizedBox(width: 12),
       AnimatedBuilder(animation: _animation, builder: (context, _) => Row(children: List.generate(3, (i) => Container(
         margin: const EdgeInsets.only(right: 5),
