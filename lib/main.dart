@@ -1,14 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const NexaApp());
-}
+void main() => runApp(const NexaApp());
 
-const Color _background = Color(0xFF080B12);
-const Color _panel = Color(0xFF101621);
-const Color _panelLight = Color(0xFF151E2B);
-const Color _accent = Color(0xFF7C8CFF);
-const Color _muted = Color(0xFF8792A6);
+const _bg = Color(0xFF080B13);
+const _sidebar = Color(0xFF0C111C);
+const _surface = Color(0xFF111827);
+const _surface2 = Color(0xFF172033);
+const _line = Color(0xFF263249);
+const _accent = Color(0xFF8794FF);
+const _muted = Color(0xFF8C98AD);
+const _green = Color(0xFF5AD6A0);
 
 class NexaApp extends StatelessWidget {
   const NexaApp({super.key});
@@ -20,486 +22,524 @@ class NexaApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: _background,
+        scaffoldBackgroundColor: _bg,
         fontFamily: 'Segoe UI',
-        colorScheme: const ColorScheme.dark(
-          primary: _accent,
-          surface: _panel,
-        ),
+        colorScheme: const ColorScheme.dark(primary: _accent, surface: _surface),
         useMaterial3: true,
       ),
-      home: const NexaHomePage(),
+      home: const NexaShell(),
     );
   }
 }
 
-class NexaHomePage extends StatefulWidget {
-  const NexaHomePage({super.key});
+class NexaShell extends StatefulWidget {
+  const NexaShell({super.key});
 
   @override
-  State<NexaHomePage> createState() => _NexaHomePageState();
+  State<NexaShell> createState() => _NexaShellState();
 }
 
-class _NexaHomePageState extends State<NexaHomePage> {
-  final TextEditingController _messageController = TextEditingController();
-  int _selectedPage = 0;
+class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMixin {
+  final _controller = TextEditingController();
+  final _scrollController = ScrollController();
+  final List<_ChatMessage> _messages = [];
+  late final AnimationController _pulse;
+  int _page = 0;
+  bool _thinking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(vsync: this, duration: const Duration(seconds: 3))
+      ..repeat(reverse: true);
+  }
 
   @override
   void dispose() {
-    _messageController.dispose();
+    _controller.dispose();
+    _scrollController.dispose();
+    _pulse.dispose();
     super.dispose();
+  }
+
+  void _send([String? suggestion]) {
+    final text = (suggestion ?? _controller.text).trim();
+    if (text.isEmpty || _thinking) return;
+    setState(() {
+      _messages.add(_ChatMessage(text: text, isUser: true));
+      _controller.clear();
+      _thinking = true;
+      _page = 0;
+    });
+    Timer(const Duration(milliseconds: 850), () {
+      if (!mounted) return;
+      setState(() {
+        _thinking = false;
+        _messages.add(const _ChatMessage(
+          text: 'Mon interface est prête ! La connexion au moteur d’intelligence artificielle sera ajoutée dans une prochaine étape. Pour le moment, cette conversation sert à tester l’interface.',
+          isUser: false,
+        ));
+      });
+      _scrollToBottom();
+    });
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Row(
-        children: [
-          _buildSidebar(),
-          Expanded(
-            child: Column(
-              children: [
-                _buildTopBar(),
-                Expanded(
-                  child: _selectedPage == 0
-                      ? _buildAssistantPage()
-                      : _buildPlaceholderPage(),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSidebar() {
-    return Container(
-      width: 248,
-      decoration: const BoxDecoration(
-        color: Color(0xFF0C111A),
-        border: Border(right: BorderSide(color: Color(0xFF1B2533))),
-      ),
-      padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF9AA5FF), Color(0xFF5968D9)],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.auto_awesome, color: Colors.white),
-              ),
-              const SizedBox(width: 11),
-              const Text(
-                'NEXA',
-                style: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 3,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 42),
-          const _SectionLabel('ESPACE DE TRAVAIL'),
-          const SizedBox(height: 12),
-          _navItem(Icons.chat_bubble_outline, 'Assistant', 0),
-          _navItem(Icons.history, 'Historique', 1),
-          _navItem(Icons.folder_outlined, 'Fichiers', 2),
-          const SizedBox(height: 30),
-          const _SectionLabel('PERSONNALISATION'),
-          const SizedBox(height: 12),
-          _navItem(Icons.tune, 'Paramètres', 3),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: _panel,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF202B3A)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.circle, size: 9, color: Color(0xFF54D6A0)),
-                SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    'Interface initiale',
-                    style: TextStyle(color: _muted, fontSize: 12),
-                  ),
-                ),
-                Text('v0.1', style: TextStyle(color: _muted, fontSize: 11)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Row(
-            children: [
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: Color(0xFF29344B),
-                child: Icon(Icons.person, size: 18, color: Colors.white70),
-              ),
-              SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      body: LayoutBuilder(builder: (context, constraints) {
+        final compact = constraints.maxWidth < 850;
+        return Row(
+          children: [
+            if (!compact) _sidebar(),
+            Expanded(
+              child: Column(
                 children: [
-                  Text('Mon espace', style: TextStyle(fontSize: 12)),
-                  Text('Utilisateur', style: TextStyle(color: _muted, fontSize: 11)),
+                  _topBar(compact),
+                  Expanded(child: _page == 0 ? _assistant() : _secondaryPage()),
                 ],
               ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        );
+      }),
     );
   }
 
-  Widget _navItem(IconData icon, String label, int index) {
-    final selected = _selectedPage == index;
+  Widget _sidebar() {
+    return Container(
+      width: 250,
+      padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
+      decoration: const BoxDecoration(
+        color: _sidebar,
+        border: Border(right: BorderSide(color: _line, width: .6)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          _BrandMark(size: 39, animation: _pulse),
+          const SizedBox(width: 11),
+          const Text('NEXA', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 3)),
+          const Spacer(),
+          const Icon(Icons.keyboard_double_arrow_left, size: 18, color: _muted),
+        ]),
+        const SizedBox(height: 38),
+        _sideLabel('ESPACE DE TRAVAIL'),
+        const SizedBox(height: 12),
+        _nav(Icons.chat_bubble_outline, 'Nouvelle discussion', 0),
+        _nav(Icons.history_rounded, 'Historique', 1),
+        _nav(Icons.folder_open_outlined, 'Mes fichiers', 2),
+        const SizedBox(height: 29),
+        _sideLabel('PRÉFÉRENCES'),
+        const SizedBox(height: 12),
+        _nav(Icons.tune_rounded, 'Paramètres', 3),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF192342), Color(0xFF111A2B)]),
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: const Color(0xFF303D62)),
+          ),
+          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.auto_awesome, color: _accent, size: 16),
+              SizedBox(width: 8),
+              Text('NEXA en évolution', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            ]),
+            SizedBox(height: 8),
+            Text('Votre espace IA personnel prend forme.', style: TextStyle(fontSize: 11, height: 1.4, color: _muted)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const Divider(color: _line),
+        const SizedBox(height: 10),
+        const Row(children: [
+          CircleAvatar(radius: 17, backgroundColor: Color(0xFF293654), child: Icon(Icons.person_outline, size: 18)),
+          SizedBox(width: 10),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Mon espace', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            Text('Compte local', style: TextStyle(fontSize: 10, color: _muted)),
+          ]),
+          Spacer(),
+          Icon(Icons.more_horiz, color: _muted),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _sideLabel(String value) => Text(value, style: const TextStyle(color: Color(0xFF68758C), fontSize: 9, letterSpacing: 1.5, fontWeight: FontWeight.w800));
+
+  Widget _nav(IconData icon, String label, int index) {
+    final active = _page == index;
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(() => _selectedPage = index),
-        child: Container(
+        borderRadius: BorderRadius.circular(11),
+        onTap: () => setState(() => _page = index),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFF20294A) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            color: active ? const Color(0xFF202B4C) : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: active ? const Color(0xFF35436D) : Colors.transparent),
           ),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: selected ? _accent : _muted),
-              const SizedBox(width: 12),
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : _muted,
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          child: Row(children: [
+            Icon(icon, size: 17, color: active ? _accent : _muted),
+            const SizedBox(width: 11),
+            Text(label, style: TextStyle(fontSize: 12, color: active ? Colors.white : _muted, fontWeight: active ? FontWeight.w600 : FontWeight.w400)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar(bool compact) {
+    return Container(
+      height: 68,
+      padding: const EdgeInsets.symmetric(horizontal: 25),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _line, width: .6))),
+      child: Row(children: [
+        if (compact) ...[
+          _BrandMark(size: 32, animation: _pulse),
+          const SizedBox(width: 9),
+          const Text('NEXA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2)),
+          const SizedBox(width: 18),
+        ],
+        Text(_pageTitle(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(color: const Color(0xFF10251F), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF23513F))),
+          child: const Row(children: [
+            Icon(Icons.circle, size: 7, color: _green),
+            SizedBox(width: 7),
+            Text('Interface active', style: TextStyle(fontSize: 10, color: Color(0xFF9ADFC1))),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        IconButton(onPressed: () {}, tooltip: 'Notifications', icon: const Icon(Icons.notifications_none, color: _muted, size: 20)),
+      ]),
+    );
+  }
+
+  String _pageTitle() => switch (_page) { 1 => 'Historique', 2 => 'Mes fichiers', 3 => 'Paramètres', _ => 'Assistant' };
+
+  Widget _assistant() {
+    final hasMessages = _messages.isNotEmpty;
+    return Column(children: [
+      Expanded(
+        child: hasMessages ? _conversation() : _welcome(),
+      ),
+      _composer(),
+    ]);
+  }
+
+  Widget _welcome() {
+    return LayoutBuilder(builder: (context, size) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 30, 24, 20),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: size.maxHeight - 50),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                AnimatedBuilder(
+                  animation: _pulse,
+                  builder: (context, child) => Container(
+                    width: 104 + _pulse.value * 8,
+                    height: 104 + _pulse.value * 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(colors: [const Color(0xFF394A91).withOpacity(.65), const Color(0xFF18213D).withOpacity(.2)]),
+                      boxShadow: [BoxShadow(color: _accent.withOpacity(.12 + _pulse.value * .12), blurRadius: 45, spreadRadius: 4)],
+                      border: Border.all(color: _accent.withOpacity(.35), width: 1),
+                    ),
+                    child: child,
+                  ),
+                  child: const Icon(Icons.all_inclusive_rounded, size: 48, color: Color(0xFFB7BEFF)),
+                ),
+                const SizedBox(height: 30),
+                const Text('L’intelligence, à votre façon.', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7)),
+                const SizedBox(height: 11),
+                const Text('Bienvenue dans votre nouvel espace personnel.', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: _muted)),
+                const SizedBox(height: 42),
+                Align(alignment: Alignment.centerLeft, child: Text('COMMENCEZ PAR QUELQUE CHOSE', style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.6, fontWeight: FontWeight.w800))),
+                const SizedBox(height: 14),
+                Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
+                  _PromptCard(icon: Icons.lightbulb_outline, title: 'Explorer une idée', subtitle: 'Faire émerger un projet', onTap: () => _send('Aide-moi à trouver une idée de projet.')),
+                  _PromptCard(icon: Icons.code_rounded, title: 'Créer du code', subtitle: 'Développer une application', onTap: () => _send('Aide-moi à créer une application.')),
+                  _PromptCard(icon: Icons.edit_note_rounded, title: 'Écrire quelque chose', subtitle: 'Rédiger et améliorer un texte', onTap: () => _send('Aide-moi à rédiger un texte.')),
+                ]),
+                const SizedBox(height: 28),
+                const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.shield_outlined, size: 14, color: _muted),
+                  SizedBox(width: 7),
+                  Text('Un espace conçu pour vous.', style: TextStyle(fontSize: 11, color: _muted)),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _conversation() {
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+      itemCount: _messages.length + (_thinking ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == _messages.length) {
+          return const _ThinkingIndicator();
+        }
+        final message = _messages[index];
+        return _MessageBubble(message: message);
+      },
+    );
+  }
+
+  Widget _composer() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00080B13), _bg]),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 850),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 8, 9, 8),
+            decoration: BoxDecoration(
+              color: _surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFF34415A)),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(.18), blurRadius: 25, offset: const Offset(0, 8))],
+            ),
+            child: Column(children: [
+              TextField(
+                controller: _controller,
+                minLines: 1,
+                maxLines: 5,
+                onSubmitted: (_) => _send(),
+                decoration: const InputDecoration(
+                  hintText: 'Écrivez votre message à NEXA...',
+                  hintStyle: TextStyle(color: Color(0xFF68758B), fontSize: 13),
+                  border: InputBorder.none,
+                  isDense: true,
                 ),
               ),
-            ],
+              Row(children: [
+                IconButton(onPressed: () {}, tooltip: 'Joindre un fichier (bientôt)', icon: const Icon(Icons.add_circle_outline, color: _muted, size: 19)),
+                IconButton(onPressed: () {}, tooltip: 'Mode vocal (bientôt)', icon: const Icon(Icons.graphic_eq, color: _muted, size: 19)),
+                const Spacer(),
+                const Text('ENTRÉE POUR ENVOYER', style: TextStyle(fontSize: 8, color: Color(0xFF69758A), letterSpacing: 1)),
+                const SizedBox(width: 12),
+                Material(
+                  color: _accent,
+                  borderRadius: BorderRadius.circular(11),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(11),
+                    onTap: _send,
+                    child: const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10), child: Icon(Icons.arrow_upward_rounded, size: 18, color: Colors.white)),
+                  ),
+                ),
+              ]),
+            ]),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildTopBar() {
-    return Container(
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 30),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFF1B2533))),
-      ),
-      child: Row(
-        children: [
-          Text(
-            _selectedPage == 0 ? 'Assistant' : _pageTitle(),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            decoration: BoxDecoration(
-              color: _panel,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF253044)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.circle, size: 7, color: Color(0xFF54D6A0)),
-                SizedBox(width: 8),
-                Text('Système prêt', style: TextStyle(fontSize: 11, color: _muted)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 15),
-          IconButton(
-            tooltip: 'Notifications',
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none, color: _muted),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _pageTitle() {
-    switch (_selectedPage) {
-      case 1:
-        return 'Historique';
-      case 2:
-        return 'Fichiers';
-      case 3:
-        return 'Paramètres';
-      default:
-        return 'Assistant';
-    }
-  }
-
-  Widget _buildAssistantPage() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 34),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 850),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 35),
-                  Center(
-                    child: Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xFF20294A),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _accent.withValues(alpha: 0.18),
-                            blurRadius: 45,
-                            spreadRadius: 8,
-                          ),
-                        ],
-                      ),
-                      child: const Icon(Icons.auto_awesome, size: 34, color: _accent),
-                    ),
-                  ),
-                  const SizedBox(height: 27),
-                  const Text(
-                    'Bonjour, bienvenue sur NEXA.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 29, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Votre espace personnel. Que souhaitez-vous faire aujourd’hui ?',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: _muted, fontSize: 14),
-                  ),
-                  const SizedBox(height: 42),
-                  const Text(
-                    'POUR COMMENCER',
-                    style: TextStyle(
-                      color: _muted,
-                      fontSize: 10,
-                      letterSpacing: 1.8,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: const [
-                      _SuggestionCard(
-                        icon: Icons.lightbulb_outline,
-                        title: 'Trouver une idée',
-                        subtitle: 'Réfléchir à un nouveau projet',
-                      ),
-                      _SuggestionCard(
-                        icon: Icons.code,
-                        title: 'M’aider à coder',
-                        subtitle: 'Comprendre ou créer du code',
-                      ),
-                      _SuggestionCard(
-                        icon: Icons.edit_note,
-                        title: 'Écrire un texte',
-                        subtitle: 'Rédiger, corriger ou reformuler',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 35),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(17, 12, 10, 10),
-                    decoration: BoxDecoration(
-                      color: _panel,
-                      borderRadius: BorderRadius.circular(17),
-                      border: Border.all(color: const Color(0xFF2A3548)),
-                    ),
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: _messageController,
-                          minLines: 2,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                            hintText: 'Écrivez votre message à NEXA...',
-                            hintStyle: TextStyle(color: Color(0xFF657187)),
-                            border: InputBorder.none,
-                          ),
-                          onSubmitted: (_) => _showDraftNotice(),
-                        ),
-                        Row(
-                          children: [
-                            IconButton(
-                              tooltip: 'Ajouter un fichier (bientôt)',
-                              onPressed: () {},
-                              icon: const Icon(Icons.add, color: _muted),
-                            ),
-                            const Text(
-                              'IA non connectée pour le moment',
-                              style: TextStyle(color: _muted, fontSize: 11),
-                            ),
-                            const Spacer(),
-                            FilledButton.icon(
-                              onPressed: _showDraftNotice,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _accent,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 17,
-                                  vertical: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                              ),
-                              icon: const Icon(Icons.arrow_upward, size: 16),
-                              label: const Text('Envoyer'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'NEXA est en construction. La connexion à l’intelligence artificielle arrivera dans une prochaine étape.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF657187), fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildPlaceholderPage() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            _selectedPage == 1
-                ? Icons.history
-                : _selectedPage == 2
-                    ? Icons.folder_outlined
-                    : Icons.settings_outlined,
-            size: 42,
-            color: _accent,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            _pageTitle(),
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Cette section sera développée prochainement.',
-            style: TextStyle(color: _muted),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showDraftNotice() {
-    if (_messageController.text.trim().isEmpty) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('L’assistant IA sera connecté dans une prochaine étape.'),
-      ),
-    );
+  Widget _secondaryPage() {
+    final data = switch (_page) {
+      1 => (Icons.history_rounded, 'Vos conversations apparaîtront ici', 'Retrouvez facilement vos échanges avec NEXA.'),
+      2 => (Icons.folder_open_rounded, 'Vos fichiers, au même endroit', 'La gestion des fichiers sera ajoutée plus tard.'),
+      _ => (Icons.settings_suggest_rounded, 'Personnalisez votre espace', 'Les réglages de NEXA seront disponibles ici.'),
+    };
+    return Center(child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 76, height: 76, decoration: BoxDecoration(color: _surface2, borderRadius: BorderRadius.circular(24), border: Border.all(color: _line)), child: Icon(data.$1, size: 32, color: _accent)),
+        const SizedBox(height: 22),
+        Text(data.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 9),
+        Text(data.$3, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: _muted)),
+        const SizedBox(height: 22),
+        OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
+      ]),
+    ));
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
+class _BrandMark extends StatelessWidget {
+  const _BrandMark({required this.size, required this.animation});
+  final double size;
+  final Animation<double> animation;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      label,
-      style: const TextStyle(
-        color: Color(0xFF647087),
-        fontSize: 9,
-        letterSpacing: 1.5,
-        fontWeight: FontWeight.w700,
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(size * .31),
+          gradient: LinearGradient(colors: [Color.lerp(const Color(0xFFB5BCFF), _accent, animation.value)!, const Color(0xFF4F5DCB)]),
+          boxShadow: [BoxShadow(color: _accent.withOpacity(.15 + animation.value * .18), blurRadius: 15)],
+        ),
+        child: Icon(Icons.all_inclusive_rounded, color: Colors.white, size: size * .65),
       ),
     );
   }
 }
 
-class _SuggestionCard extends StatelessWidget {
-  const _SuggestionCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
+class _PromptCard extends StatefulWidget {
+  const _PromptCard({required this.icon, required this.title, required this.subtitle, required this.onTap});
   final IconData icon;
   final String title;
   final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  State<_PromptCard> createState() => _PromptCardState();
+}
+
+class _PromptCardState extends State<_PromptCard> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 260,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF202B3A)),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(15),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: 245,
+          padding: const EdgeInsets.all(16),
+          transform: Matrix4.translationValues(0, _hover ? -4 : 0, 0),
+          decoration: BoxDecoration(
+            color: _hover ? const Color(0xFF1B2740) : _surface,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: _hover ? const Color(0xFF5262A1) : _line),
+          ),
+          child: Row(children: [
+            Container(width: 39, height: 39, decoration: BoxDecoration(color: const Color(0xFF242F55), borderRadius: BorderRadius.circular(11)), child: Icon(widget.icon, color: _accent, size: 19)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(widget.subtitle, style: const TextStyle(fontSize: 10, color: _muted)),
+            ])),
+            const Icon(Icons.arrow_outward, size: 13, color: _muted),
+          ]),
+        ),
       ),
+    );
+  }
+}
+
+class _ChatMessage {
+  const _ChatMessage({required this.text, required this.isUser});
+  final String text;
+  final bool isUser;
+}
+
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({required this.message});
+  final _ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = message.isUser;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
       child: Row(
+        mainAxisAlignment: user ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFF20294A),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: _accent, size: 19),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: const TextStyle(color: _muted, fontSize: 10),
-                ),
-              ],
+          if (!user) ...[
+            Container(width: 31, height: 31, decoration: BoxDecoration(color: const Color(0xFF29365E), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.all_inclusive, size: 18, color: _accent)),
+            const SizedBox(width: 11),
+          ],
+          Flexible(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 650),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              decoration: BoxDecoration(
+                color: user ? const Color(0xFF26345B) : _surface,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: user ? const Color(0xFF3B4D7B) : _line),
+              ),
+              child: Text(message.text, style: const TextStyle(fontSize: 13, height: 1.55, color: Color(0xFFE0E5F0))),
             ),
           ),
+          if (user) ...[
+            const SizedBox(width: 11),
+            const CircleAvatar(radius: 15, backgroundColor: Color(0xFF293654), child: Icon(Icons.person_outline, size: 17)),
+          ],
         ],
       ),
     );
   }
+}
+
+class _ThinkingIndicator extends StatefulWidget {
+  const _ThinkingIndicator();
+
+  @override
+  State<_ThinkingIndicator> createState() => _ThinkingIndicatorState();
+}
+
+class _ThinkingIndicatorState extends State<_ThinkingIndicator> with SingleTickerProviderStateMixin {
+  late final AnimationController _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _animation = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Row(children: [
+      Container(width: 31, height: 31, decoration: BoxDecoration(color: const Color(0xFF29365E), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.all_inclusive, size: 18, color: _accent)),
+      const SizedBox(width: 12),
+      AnimatedBuilder(animation: _animation, builder: (context, _) => Row(children: List.generate(3, (i) => Container(
+        margin: const EdgeInsets.only(right: 5),
+        width: 6,
+        height: 6,
+        decoration: BoxDecoration(color: _accent.withOpacity(.3 + ((_animation.value + i * .18) % 1) * .7), shape: BoxShape.circle),
+      )))),
+      const SizedBox(width: 7),
+      const Text('NEXA prépare une réponse de démonstration...', style: TextStyle(color: _muted, fontSize: 11)),
+    ]),
+  );
 }
