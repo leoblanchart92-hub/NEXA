@@ -67,7 +67,14 @@ jobs:
         run: |
           $runNumber = "${{ github.run_number }}"
           $pubspec = Get-Content "pubspec.yaml" -Raw
-          $pubspec = [regex]::Replace($pubspec, '(?m)^version: .*      - name: Build Windows release
+          $pubspec = [regex]::Replace($pubspec, '(?m)^version: .*$', "version: 0.1.0+$runNumber")
+          Set-Content "pubspec.yaml" $pubspec -Encoding utf8
+
+      - name: Install dependencies
+        if: steps.project.outputs.exists == 'true'
+        run: flutter pub get
+
+      - name: Build Windows release
         if: steps.project.outputs.exists == 'true'
         run: flutter build windows --release
 
