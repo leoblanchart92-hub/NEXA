@@ -454,7 +454,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
         ..writeln(conversation.title)
         ..writeln('Catégorie : ${conversation.category}')
         ..writeln('Date : ${_formatConversationDate(conversation.updatedAt)}')
-        ..writeln('=' * 58)
+        ..writeln(List.filled(58, '=').join())
         ..writeln();
       for (final message in conversation.messages) {
         buffer.writeln(message.isUser ? 'VOUS' : 'NEXA');
@@ -466,7 +466,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       }
       final fileName = conversation.title
           .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
-          .replaceAll(RegExp(r'\\s+'), '_');
+          .replaceAll(RegExp(r'\s+'), '_');
       Uint8List bytes;
       String extension;
       if (asPdf) {
