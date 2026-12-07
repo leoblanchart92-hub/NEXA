@@ -862,6 +862,52 @@ class _ChatMessage {
   const _ChatMessage({required this.text, required this.isUser});
   final String text;
   final bool isUser;
+
+  Map<String, dynamic> toMap() => {'text': text, 'isUser': isUser};
+
+  factory _ChatMessage.fromMap(Map<String, dynamic> map) => _ChatMessage(
+    text: map['text'] as String? ?? '',
+    isUser: map['isUser'] as bool? ?? false,
+  );
+}
+
+class _ChatConversation {
+  const _ChatConversation({
+    required this.id,
+    required this.title,
+    required this.updatedAt,
+    required this.messages,
+  });
+
+  final String id;
+  final String title;
+  final DateTime updatedAt;
+  final List<_ChatMessage> messages;
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'title': title,
+    'updatedAt': updatedAt.toIso8601String(),
+    'messages': messages.map((message) => message.toMap()).toList(),
+  };
+
+  factory _ChatConversation.fromMap(Map<String, dynamic> map) => _ChatConversation(
+    id: map['id'] as String,
+    title: map['title'] as String? ?? 'Conversation',
+    updatedAt: DateTime.tryParse(map['updatedAt'] as String? ?? '') ?? DateTime.now(),
+    messages: (map['messages'] as List<dynamic>? ?? const [])
+        .map((item) => _ChatMessage.fromMap(item as Map<String, dynamic>))
+        .toList(),
+  );
+}
+
+String _formatConversationDate(DateTime date) {
+  final local = date.toLocal();
+  final day = local.day.toString().padLeft(2, '0');
+  final month = local.month.toString().padLeft(2, '0');
+  final hour = local.hour.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '$day/$month/${local.year} à $hour:$minute';
 }
 
 class _MessageBubble extends StatelessWidget {
