@@ -938,17 +938,61 @@ class _PromptCardState extends State<_PromptCard> {
   }
 }
 
+class _ChatAttachment {
+  const _ChatAttachment({required this.name, required this.path, required this.size});
+
+  final String name;
+  final String path;
+  final int size;
+
+  Map<String, dynamic> toMap() => {'name': name, 'path': path, 'size': size};
+
+  factory _ChatAttachment.fromMap(Map<String, dynamic> map) => _ChatAttachment(
+    name: map['name'] as String? ?? 'Fichier',
+    path: map['path'] as String? ?? '',
+    size: map['size'] as int? ?? 0,
+  );
+}
+
 class _ChatMessage {
-  const _ChatMessage({required this.text, required this.isUser});
+  const _ChatMessage({required this.text, required this.isUser, this.attachments = const []});
   final String text;
   final bool isUser;
+  final List<_ChatAttachment> attachments;
 
-  Map<String, dynamic> toMap() => {'text': text, 'isUser': isUser};
+  Map<String, dynamic> toMap() => {
+    'text': text,
+    'isUser': isUser,
+    'attachments': attachments.map((attachment) => attachment.toMap()).toList(),
+  };
 
   factory _ChatMessage.fromMap(Map<String, dynamic> map) => _ChatMessage(
     text: map['text'] as String? ?? '',
     isUser: map['isUser'] as bool? ?? false,
+    attachments: (map['attachments'] as List<dynamic>? ?? const [])
+        .map((item) => _ChatAttachment.fromMap(item as Map<String, dynamic>))
+        .toList(),
   );
+}
+
+IconData _fileIcon(String name) {
+  final extension = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].contains(extension)) return Icons.image_outlined;
+  if (['mp3', 'wav', 'ogg', 'flac', 'm4a'].contains(extension)) return Icons.audio_file_outlined;
+  if (['mp4', 'mov', 'avi', 'mkv', 'webm'].contains(extension)) return Icons.video_file_outlined;
+  if (extension == 'pdf') return Icons.picture_as_pdf_outlined;
+  if (['doc', 'docx', 'odt', 'rtf', 'txt', 'md'].contains(extension)) return Icons.description_outlined;
+  if (['xls', 'xlsx', 'csv', 'ods'].contains(extension)) return Icons.table_chart_outlined;
+  if (['zip', 'rar', '7z', 'tar', 'gz'].contains(extension)) return Icons.folder_zip_outlined;
+  if (['dart', 'py', 'js', 'ts', 'html', 'css', 'json', 'xml', 'yaml', 'yml', 'java', 'cpp', 'c', 'cs', 'php', 'sql'].contains(extension)) return Icons.code_rounded;
+  return Icons.insert_drive_file_outlined;
+}
+
+String _formatFileSize(int bytes) {
+  if (bytes < 1024) return '$bytes o';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} Ko';
+  if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} Mo';
+  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} Go';
 }
 
 class _ChatConversation {
