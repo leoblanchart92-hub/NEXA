@@ -643,8 +643,39 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
                   isDense: true,
                 ),
               ),
+              if (_pendingAttachments.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: _pendingAttachments.map((attachment) => Container(
+                      constraints: const BoxConstraints(maxWidth: 250),
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF202B45),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: _line),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(_fileIcon(attachment.name), size: 15, color: _accent),
+                        const SizedBox(width: 6),
+                        Flexible(child: Text(attachment.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10))),
+                        const SizedBox(width: 5),
+                        Text(_formatFileSize(attachment.size), style: const TextStyle(fontSize: 9, color: _muted)),
+                        const SizedBox(width: 3),
+                        InkWell(
+                          onTap: () => _removePendingAttachment(attachment),
+                          child: const Icon(Icons.close, size: 14, color: _muted),
+                        ),
+                      ]),
+                    )).toList(),
+                  ),
+                ),
+              ],
               Row(children: [
-                IconButton(onPressed: () {}, tooltip: 'Joindre un fichier (bientôt)', icon: const Icon(Icons.add_circle_outline, color: _muted, size: 19)),
+                IconButton(onPressed: _pickFiles, tooltip: 'Joindre un ou plusieurs fichiers', icon: const Icon(Icons.add_circle_outline, color: _muted, size: 19)),
                 IconButton(onPressed: () {}, tooltip: 'Mode vocal (bientôt)', icon: const Icon(Icons.graphic_eq, color: _muted, size: 19)),
                 const Spacer(),
                 const Text('ENTRÉE POUR ENVOYER', style: TextStyle(fontSize: 8, color: Color(0xFF69758A), letterSpacing: 1)),
