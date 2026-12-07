@@ -33,6 +33,20 @@ class NexaApp extends StatelessWidget {
         fontFamily: 'Segoe UI',
         colorScheme: ColorScheme.dark(primary: _accent, surface: _surface),
         useMaterial3: true,
+        splashFactory: InkSparkle.splashFactory,
+        tooltipTheme: TooltipThemeData(
+          decoration: BoxDecoration(
+            color: const Color(0xFF202A40),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: _line),
+          ),
+          textStyle: const TextStyle(fontSize: 11, color: Colors.white),
+        ),
+        scrollbarTheme: ScrollbarThemeData(
+          thumbColor: WidgetStatePropertyAll(_accent.withOpacity(.45)),
+          thickness: const WidgetStatePropertyAll(5),
+          radius: const Radius.circular(20),
+        ),
       ),
       home: const NexaShell(),
     );
@@ -398,22 +412,77 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: LayoutBuilder(builder: (context, constraints) {
-        final compact = constraints.maxWidth < 850;
-        return Row(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [_bg, Color(0xFF0B1020), _bg],
+          ),
+        ),
+        child: Stack(
           children: [
-            if (!compact) _sidebar(),
-            Expanded(
-              child: Column(
-                children: [
-                  _topBar(compact),
-                  Expanded(child: _page == 0 ? _assistant() : _secondaryPage()),
-                ],
+            Positioned(
+              top: -190,
+              right: -130,
+              child: IgnorePointer(
+                child: Container(
+                  width: 440,
+                  height: 440,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [_accent.withOpacity(.13), Colors.transparent],
+                    ),
+                  ),
+                ),
               ),
             ),
+            Positioned(
+              bottom: -250,
+              left: 100,
+              child: IgnorePointer(
+                child: Container(
+                  width: 480,
+                  height: 480,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [const Color(0xFF5368D8).withOpacity(.09), Colors.transparent],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            LayoutBuilder(builder: (context, constraints) {
+              final compact = constraints.maxWidth < 850;
+              return Row(
+                children: [
+                  if (!compact) _sidebar(),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _topBar(compact),
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            child: KeyedSubtree(
+                              key: ValueKey<int>(_page),
+                              child: _page == 0 ? _assistant() : _secondaryPage(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }),
           ],
-        );
-      }),
+        ),
+      ),
     );
   }
 
@@ -422,7 +491,11 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       width: 250,
       padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
       decoration: const BoxDecoration(
-        color: _sidebarBg,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_sidebarBg, Color(0xFF090E18)],
+        ),
         border: Border(right: BorderSide(color: _line, width: .6)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -497,9 +570,19 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
-            color: active ? const Color(0xFF202B4C) : Colors.transparent,
+            gradient: active
+                ? LinearGradient(
+                    colors: [_accent.withOpacity(.20), const Color(0xFF202B4C)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  )
+                : null,
+            color: active ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: active ? const Color(0xFF35436D) : Colors.transparent),
+            border: Border.all(color: active ? _accent.withOpacity(.38) : Colors.transparent),
+            boxShadow: active
+                ? [BoxShadow(color: _accent.withOpacity(.08), blurRadius: 16, spreadRadius: 1)]
+                : const [],
           ),
           child: Row(children: [
             Icon(icon, size: 17, color: active ? _accent : _muted),
@@ -515,7 +598,14 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
     return Container(
       height: 68,
       padding: const EdgeInsets.symmetric(horizontal: 25),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _line, width: .6))),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [_surface.withOpacity(.38), Colors.transparent],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        border: const Border(bottom: BorderSide(color: _line, width: .6)),
+      ),
       child: Row(children: [
         if (compact) ...[
           _BrandMark(size: 32, animation: _pulse, asset: _appIconAsset(_appIconChoice)),
@@ -578,7 +668,36 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
                   child: SvgPicture.asset(_appIconAsset(_appIconChoice), fit: BoxFit.contain),
                 ),
                 const SizedBox(height: 30),
-                const Text('L’intelligence, à votre façon.', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _accent.withOpacity(.09),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: _accent.withOpacity(.24)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.auto_awesome, size: 12, color: _accent),
+                      const SizedBox(width: 7),
+                      Text(
+                        'NEXA DESKTOP EXPERIENCE',
+                        style: TextStyle(fontSize: 9, letterSpacing: 1.5, fontWeight: FontWeight.w800, color: _accent),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ShaderMask(
+                  shaderCallback: (bounds) => LinearGradient(
+                    colors: [Colors.white, Color.lerp(Colors.white, _accent, .75)!],
+                  ).createShader(bounds),
+                  child: const Text(
+                    'L’intelligence, à votre façon.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 31, fontWeight: FontWeight.w800, letterSpacing: -.9, color: Colors.white),
+                  ),
+                ),
                 const SizedBox(height: 11),
                 const Text('Bienvenue dans votre nouvel espace personnel.', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: _muted)),
                 const SizedBox(height: 42),
@@ -630,10 +749,17 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 8, 9, 8),
             decoration: BoxDecoration(
-              color: _surface,
+              gradient: LinearGradient(
+                colors: [_surface, const Color(0xFF101827)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFF34415A)),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(.18), blurRadius: 25, offset: const Offset(0, 8))],
+              border: Border.all(color: _accent.withOpacity(.20)),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(.24), blurRadius: 28, offset: const Offset(0, 9)),
+                BoxShadow(color: _accent.withOpacity(.045), blurRadius: 22, spreadRadius: 1),
+              ],
             ),
             child: Column(children: [
               TextField(
