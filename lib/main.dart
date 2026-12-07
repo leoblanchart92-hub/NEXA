@@ -620,29 +620,39 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   Widget _secondaryPage() {
     if (_page == 1) {
       return Center(child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
+        constraints: const BoxConstraints(maxWidth: 820),
         child: Padding(padding: const EdgeInsets.all(24), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Historique des échanges', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 7),
-          const Text('Retrouvez les messages de votre session actuelle.', style: TextStyle(color: _muted, fontSize: 12)),
+          Row(children: [
+            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Historique des conversations', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+              SizedBox(height: 7),
+              Text('Tes discussions sont sauvegardées sur cet appareil.', style: TextStyle(color: _muted, fontSize: 12)),
+            ])),
+            FilledButton.icon(onPressed: _newConversation, icon: const Icon(Icons.add, size: 17), label: const Text('Nouvelle')),
+          ]),
           const SizedBox(height: 20),
-          Expanded(child: _messages.isEmpty
-            ? const Center(child: Text('Aucune conversation pour le moment.', style: TextStyle(color: _muted)))
+          Expanded(child: _conversations.isEmpty
+            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.forum_outlined, size: 42, color: _accent),
+                const SizedBox(height: 12),
+                const Text('Aucune conversation enregistrée', style: TextStyle(color: _muted)),
+                const SizedBox(height: 5),
+                const Text('Tes prochaines discussions apparaîtront ici.', style: TextStyle(color: _muted, fontSize: 11)),
+              ]))
             : ListView.separated(
-              itemCount: _messages.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemCount: _conversations.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 9),
               itemBuilder: (context, index) {
-                final message = _messages[index];
+                final conversation = _conversations[index];
+                final active = conversation.id == _currentConversationId;
                 return Container(
-                  decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: _line)),
+                  decoration: BoxDecoration(color: active ? const Color(0xFF1B2740) : _surface, borderRadius: BorderRadius.circular(13), border: Border.all(color: active ? _accent.withOpacity(.55) : _line)),
                   child: ListTile(
-                    leading: Icon(message.isUser ? Icons.person_outline : Icons.auto_awesome, color: message.isUser ? _muted : _accent),
-                    title: Text(message.isUser ? 'Vous' : 'NEXA', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                    subtitle: Text(message.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: _muted)),
-                    trailing: IconButton(tooltip: 'Copier', icon: const Icon(Icons.copy, size: 16), onPressed: () {
-                      Clipboard.setData(ClipboardData(text: message.text));
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copié.')));
-                    }),
+                    onTap: () => _openConversation(conversation),
+                    leading: Icon(Icons.forum_outlined, color: _accent),
+                    title: Text(conversation.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    subtitle: Text('${conversation.messages.length} messages • ${_formatConversationDate(conversation.updatedAt)}', style: const TextStyle(fontSize: 10, color: _muted)),
+                    trailing: IconButton(tooltip: 'Supprimer', icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFFF8B96)), onPressed: () => _deleteConversation(conversation)),
                   ),
                 );
               },
