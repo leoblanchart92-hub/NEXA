@@ -438,7 +438,13 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       padding: const EdgeInsets.only(bottom: 5),
       child: InkWell(
         borderRadius: BorderRadius.circular(11),
-        onTap: () => setState(() => _page = index),
+        onTap: () {
+          if (index == 0) {
+            _newConversation();
+          } else {
+            setState(() => _page = index);
+          }
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
