@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 void main() => runApp(const NexaApp());
 
@@ -46,6 +47,11 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   late final AnimationController _pulse;
   int _page = 0;
   bool _thinking = false;
+  bool _showTimestamps = true;
+  bool _compactMode = false;
+  bool _notifications = true;
+  bool _soundEffects = false;
+  String _accentChoice = 'Violet';
 
   @override
   void initState() {
@@ -231,7 +237,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
           ]),
         ),
         const SizedBox(width: 12),
-        IconButton(onPressed: () {}, tooltip: 'Notifications', icon: const Icon(Icons.notifications_none, color: _muted, size: 20)),
+        IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_notifications ? 'Aucune notification pour le moment.' : 'Les notifications sont désactivées.'))), tooltip: 'Notifications', icon: const Icon(Icons.notifications_none, color: _muted, size: 20)),
       ]),
     );
   }
@@ -368,20 +374,90 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
   }
 
   Widget _secondaryPage() {
-    final data = switch (_page) {
-      1 => (Icons.history_rounded, 'Vos conversations apparaîtront ici', 'Retrouvez facilement vos échanges avec NEXA.'),
-      2 => (Icons.folder_open_rounded, 'Vos fichiers, au même endroit', 'La gestion des fichiers sera ajoutée plus tard.'),
-      _ => (Icons.settings_suggest_rounded, 'Personnalisez votre espace', 'Les réglages de NEXA seront disponibles ici.'),
-    };
-    return Center(child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 76, height: 76, decoration: BoxDecoration(color: _surface2, borderRadius: BorderRadius.circular(24), border: Border.all(color: _line)), child: Icon(data.$1, size: 32, color: _accent)),
+    if (_page == 1) {
+      return Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Padding(padding: const EdgeInsets.all(24), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Historique des échanges', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 7),
+          const Text('Retrouvez les messages de votre session actuelle.', style: TextStyle(color: _muted, fontSize: 12)),
+          const SizedBox(height: 20),
+          Expanded(child: _messages.isEmpty
+            ? const Center(child: Text('Aucune conversation pour le moment.', style: TextStyle(color: _muted)))
+            : ListView.separated(
+              itemCount: _messages.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final message = _messages[index];
+                return Container(
+                  decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: _line)),
+                  child: ListTile(
+                    leading: Icon(message.isUser ? Icons.person_outline : Icons.auto_awesome, color: message.isUser ? _muted : _accent),
+                    title: Text(message.isUser ? 'Vous' : 'NEXA', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    subtitle: Text(message.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: _muted)),
+                    trailing: IconButton(tooltip: 'Copier', icon: const Icon(Icons.copy, size: 16), onPressed: () {
+                      Clipboard.setData(ClipboardData(text: message.text));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copié.')));
+                    }),
+                  ),
+                );
+              },
+            ),
+          ),
+          OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
+        ])),
+      ));
+    }
+    if (_page == 2) {
+      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 76, height: 76, decoration: BoxDecoration(color: _surface2, borderRadius: BorderRadius.circular(24), border: Border.all(color: _line)), child: const Icon(Icons.folder_open_rounded, size: 32, color: _accent)),
         const SizedBox(height: 22),
-        Text(data.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+        const Text('Votre bibliothèque', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
         const SizedBox(height: 9),
-        Text(data.$3, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: _muted)),
+        const Text('La gestion et l’importation de fichiers seront ajoutées dans une prochaine version.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: _muted)),
+        const SizedBox(height: 18),
+        OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
+      ])));
+    }
+    return Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720),
+      child: ListView(padding: const EdgeInsets.all(25), shrinkWrap: true, children: [
+        const Text('Paramètres', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 7),
+        const Text('Personnalisez votre espace de travail.', style: TextStyle(color: _muted, fontSize: 12)),
         const SizedBox(height: 22),
+        const Text('APPARENCE', style: TextStyle(fontSize: 9, color: _muted, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Container(decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: Column(children: [
+          ListTile(
+            leading: const Icon(Icons.palette_outlined, color: _accent),
+            title: const Text('Couleur d’accentuation', style: TextStyle(fontSize: 12)),
+            subtitle: const Text('Préférence visuelle (aperçu)', style: TextStyle(fontSize: 10, color: _muted)),
+            trailing: DropdownButton<String>(
+              value: _accentChoice, underline: const SizedBox(),
+              items: const [DropdownMenuItem(value: 'Violet', child: Text('Violet')), DropdownMenuItem(value: 'Bleu', child: Text('Bleu')), DropdownMenuItem(value: 'Vert', child: Text('Vert'))],
+              onChanged: (value) => setState(() => _accentChoice = value ?? 'Violet'),
+            ),
+          ),
+          const Divider(height: 1, color: _line),
+          SwitchListTile(value: _compactMode, onChanged: (v) => setState(() => _compactMode = v), secondary: const Icon(Icons.view_compact_outlined, color: _accent), title: const Text('Mode compact', style: TextStyle(fontSize: 12)), subtitle: const Text('Réduire les espacements', style: TextStyle(fontSize: 10, color: _muted))),
+          const Divider(height: 1, color: _line),
+          SwitchListTile(value: _showTimestamps, onChanged: (v) => setState(() => _showTimestamps = v), secondary: const Icon(Icons.schedule, color: _accent), title: const Text('Afficher les heures', style: TextStyle(fontSize: 12))),
+        ])),
+        const SizedBox(height: 20),
+        const Text('NOTIFICATIONS', style: TextStyle(fontSize: 9, color: _muted, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Container(decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: Column(children: [
+          SwitchListTile(value: _notifications, onChanged: (v) => setState(() => _notifications = v), secondary: const Icon(Icons.notifications_none, color: _accent), title: const Text('Notifications', style: TextStyle(fontSize: 12))),
+          const Divider(height: 1, color: _line),
+          SwitchListTile(value: _soundEffects, onChanged: (v) => setState(() => _soundEffects = v), secondary: const Icon(Icons.volume_up_outlined, color: _accent), title: const Text('Sons de l’interface', style: TextStyle(fontSize: 12))),
+        ])),
+        const SizedBox(height: 20),
+        Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)), child: const Row(children: [
+          Icon(Icons.info_outline, color: _accent), SizedBox(width: 12),
+          Expanded(child: Text('NEXA Desktop • Version interface 0.1.0\nLes préférences sont conservées pendant cette session.', style: TextStyle(fontSize: 11, color: _muted, height: 1.6))),
+        ])),
+        const SizedBox(height: 16),
         OutlinedButton.icon(onPressed: () => setState(() => _page = 0), icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Retour à l’assistant')),
       ]),
     ));
@@ -491,7 +567,18 @@ class _MessageBubble extends StatelessWidget {
                 borderRadius: BorderRadius.circular(15),
                 border: Border.all(color: user ? const Color(0xFF3B4D7B) : _line),
               ),
-              child: Text(message.text, style: const TextStyle(fontSize: 13, height: 1.55, color: Color(0xFFE0E5F0))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SelectableText(message.text, style: const TextStyle(fontSize: 13, height: 1.55, color: Color(0xFFE0E5F0))),
+                const SizedBox(height: 5),
+                Align(alignment: Alignment.centerRight, child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: message.text));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copié.')));
+                  },
+                  child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.copy_rounded, size: 13, color: _muted)),
+                )),
+              ]),
             ),
           ),
           if (user) ...[
