@@ -84,13 +84,13 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       final info = await PackageInfo.fromPlatform();
       if (!mounted) return;
       setState(() => _currentVersion = '${info.version}+${info.buildNumber}');
-      await _checkForUpdates(silent: true);
+      await _checkForUpdates();
     } catch (_) {
       // Keep update controls available if version metadata cannot be read.
     }
   }
 
-  Future<void> _checkForUpdates({bool silent = false}) async {
+  Future<void> _checkForUpdates() async {
     if (_checkingUpdates || !Platform.isWindows) return;
     setState(() {
       _checkingUpdates = true;
@@ -165,7 +165,7 @@ class _NexaShellState extends State<NexaShell> with SingleTickerProviderStateMix
       } finally {
         client.close(force: true);
       }
-      final installer = File('${Directory.systemTemp.path}\\\\NEXA-Setup-update.exe');
+      final installer = File('${Directory.systemTemp.path}${Platform.pathSeparator}NEXA-Setup-update.exe');
       await installer.writeAsBytes(bytes, flush: true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
