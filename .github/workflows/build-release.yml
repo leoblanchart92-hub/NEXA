@@ -73,6 +73,7 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "NEXA-Windows-Portable.zip" -Force
+          if (!(Test-Path "NEXA-Windows-Portable.zip")) { throw "Portable ZIP was not created." }
 
       - name: Install Inno Setup
         if: steps.project.outputs.exists == 'true'
@@ -88,6 +89,17 @@ jobs:
           & $iscc "installer/nexa.iss"
           if (!(Test-Path "dist/NEXA-Setup.exe")) { throw "NEXA-Setup.exe was not created." }
 
+      - name: Verify release files
+        if: steps.project.outputs.exists == 'true'
+        shell: pwsh
+        run: |
+          $files = @("NEXA-Windows-Portable.zip", "dist/NEXA-Setup.exe")
+          foreach ($file in $files) {
+            if (!(Test-Path $file)) { throw "Required release file is missing: $file" }
+            if ((Get-Item $file).Length -le 0) { throw "Required release file is empty: $file" }
+            Write-Host "Ready to publish: $file"
+          }
+
       - name: Publish GitHub release
         if: steps.project.outputs.exists == 'true'
         uses: softprops/action-gh-release@v2
@@ -95,6 +107,9 @@ jobs:
           tag_name: v0.1.0-build-${{ github.run_number }}
           name: NEXA build ${{ github.run_number }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          make_latest: true
           files: |
             NEXA-Windows-Portable.zip
             dist/NEXA-Setup.exe
